@@ -180,6 +180,13 @@ final class AnalysisCenter {
             guard let title = old?.clue(id)?.title else { return nil }
             return guide.clues.first { Prose.matches($0.title, title) }?.id
         }
+        for sketch in adventure.sketches {
+            let title = old?.scene(sketch.sceneID)?.title ?? sketch.sceneTitle
+            if let scene = guide.scenes.first(where: { Prose.matches($0.title, title) }) {
+                sketch.sceneID = scene.id
+                sketch.sceneTitle = scene.title
+            }
+        }
         for session in adventure.sessions {
             session.currentSceneID = remap(session.currentSceneID) ?? guide.scenes.first?.id
             session.visitedSceneIDs = session.visitedSceneIDs.compactMap(remap)

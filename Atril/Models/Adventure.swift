@@ -29,6 +29,8 @@ final class Adventure {
     var sessions: [PlaySession] = []
     @Relationship(deleteRule: .cascade, inverse: \Portrait.adventure)
     var portraits: [Portrait] = []
+    @Relationship(deleteRule: .cascade, inverse: \Sketch.adventure)
+    var sketches: [Sketch] = []
 
     init(title: String, system: GameSystem, script: String, sourceFileName: String? = nil) {
         self.title = title
@@ -101,6 +103,29 @@ final class Adventure {
         updatedAt = .now
     }
 
+    /// Croquis dibujado para una escena (datos de PencilKit).
+    func sketch(for sceneID: String) -> Data? {
+        sketches.first { $0.sceneID == sceneID }?.drawingData
+    }
+
+    /// Guarda el croquis de una escena; sin datos (o un dibujo vacío), lo quita.
+    func setSketch(_ data: Data?, for sceneID: String, sceneTitle: String) {
+        if let existing = sketches.first(where: { $0.sceneID == sceneID }) {
+            if let data {
+                existing.drawingData = data
+                existing.sceneTitle = sceneTitle
+                existing.updatedAt = .now
+            } else {
+                sketches.removeAll { $0 === existing }
+                modelContext?.delete(existing)
+            }
+        } else if let data {
+            let sketch = Sketch(sceneID: sceneID, sceneTitle: sceneTitle, drawingData: data)
+            modelContext?.insert(sketch)
+            sketches.append(sketch)
+        }
+    }
+
     static func hash(_ text: String) -> String {
         SHA256.hash(data: Data(text.utf8)).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
@@ -122,6 +147,24 @@ final class Portrait {
     init(npcName: String, imageData: Data) {
         self.npcName = npcName
         self.imageData = imageData
+    }
+}
+
+/// Croquis a mano de una escena (un mapa de la cripta, la planta de la casa), hecho en mesa.
+/// Es de la aventura, no de la sesión: el sitio sigue igual de una sesión a otra.
+@Model
+final class Sketch {
+    var sceneID = ""
+    /// Título de la escena, para volver a encontrarla si se rehace la guía y cambian los ids.
+    var sceneTitle = ""
+    @Attribute(.externalStorage) var drawingData = Data()
+    var updatedAt = Date()
+    var adventure: Adventure?
+
+    init(sceneID: String, sceneTitle: String, drawingData: Data) {
+        self.sceneID = sceneID
+        self.sceneTitle = sceneTitle
+        self.drawingData = drawingData
     }
 }
 

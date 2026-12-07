@@ -246,6 +246,24 @@ struct SceneClue {
 }
 
 @available(iOS 26.0, macOS 26.0, *)
+@Generable(description: "Pistas nuevas para que los jugadores lleguen a una escena")
+struct ClueIdeas {
+    @Guide(description: "Pistas concretas que encajan con la aventura, cada una en una escena distinta", .maximumCount(3))
+    var ideas: [ClueIdea]
+}
+
+@available(iOS 26.0, macOS 26.0, *)
+@Generable
+struct ClueIdea {
+    @Guide(description: "Nombre corto de la pista")
+    var title: String
+    @Guide(description: "Qué encuentran o qué les cuentan y por qué les lleva a esa escena, en una o dos frases")
+    var detail: String
+    @Guide(description: "Título de la escena anterior donde se encuentra, copiado de la lista")
+    var scene: String
+}
+
+@available(iOS 26.0, macOS 26.0, *)
 @Generable(description: "Fichas de personajes no jugadores")
 struct CastExtraction {
     @Guide(description: "Una ficha por cada personaje de la lista, con el mismo nombre", .maximumCount(3))
@@ -507,6 +525,51 @@ enum AppleAnalyzer {
             try await session.respond(to: prompt, generating: SceneEnrichment.self,
                                       options: GenerationOptions(temperature: 0.2, maximumResponseTokens: 900)).content
         }
+    }
+
+    /// Pistas nuevas que lleven a una escena a la que cuesta llegar, en escenas anteriores.
+    /// Lo que no encaje (una escena que no existe, un valor de relleno) se descarta.
+    static func clueIdeas(for target: AdventureGuide.Scene, in guide: AdventureGuide, system: GameSystem,
+                          tier: AppleAI.Tier) async throws -> [ClueWeb.Suggestion] {
+        guard let position = guide.scenes.firstIndex(where: { $0.id == target.id }), position > 0 else { return [] }
+        let earlier = Array(guide.scenes[..<position])
+        let list = earlier.map { "- \($0.title)\($0.place.isEmpty ? "" : " (\($0.place))"): \($0.summary.truncated(words: 18))" }
+            .joined(separator: "\n")
+        let leading = guide.clues.filter { $0.leadsTo.localizedCaseInsensitiveContains(target.title) }.map(\.title)
+        let prompt = """
+        Aventura: \(guide.premise.truncated(words: 70))
+
+        Escenas anteriores:
+        \(list)
+
+        Escena a la que les cuesta llegar: «\(target.title)»\(target.place.isEmpty ? "" : " (\(target.place))"). \(target.summary.truncated(words: 40))
+        Pistas que ya llevan allí: \(leading.isEmpty ? "ninguna" : leading.joined(separator: ", ")).
+
+        Propón pistas nuevas que lleven a esa escena, cada una en una escena anterior distinta de la lista.
+        """
+        let session = AppleSessions.make(tier, instructions: instructions(system) + " Ahora propones pistas que encajen con la aventura: di qué encuentran o qué les cuentan.")
+        let ideas = try await retryingWhenBusy {
+            try await session.respond(to: prompt, generating: ClueIdeas.self,
+                                      options: GenerationOptions(temperature: 0.5, maximumResponseTokens: 500)).content.ideas
+        }
+        let matcher = ClueWeb.Matcher(guide)
+        var result: [ClueWeb.Suggestion] = []
+        for idea in ideas {
+            let title = Prose.cleanLabel(Prose.useful(idea.title))
+            let detail = Prose.useful(idea.detail)
+            guard title.count > 3, detail.split(separator: " ").count >= 5 else { continue }
+            // Dónde se encuentra según su propio texto («En la casa del farero…»): si es una escena
+            // de después, no sirve para llegar antes. Si el texto no lo dice, la escena que nombra el
+            // modelo, o la anterior a la escena si no la reconoce.
+            let located = matcher.scene(mentionedIn: ClueWeb.Matcher.locationPart(of: detail))
+            if let located, located.index >= position { continue }
+            let host = located?.scene
+                ?? earlier.last { Prose.matches($0.title, idea.scene) || Prose.fold(idea.scene).contains(Prose.fold($0.title)) }
+                ?? earlier[earlier.count - 1]
+            let suggestion = ClueWeb.Suggestion(title: title, detail: detail, sceneID: host.id, leadsTo: target.title)
+            if !result.contains(where: { $0.title == suggestion.title }) { result.append(suggestion) }
+        }
+        return result
     }
 
     /// Para guiones sin estructura: un paso por trozo y un paso final de conjunto.

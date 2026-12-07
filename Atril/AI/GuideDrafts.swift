@@ -195,7 +195,8 @@ enum GuideMerger {
 // MARK: - Utilidades de texto
 
 enum Prose {
-    private static let honorifics: Set<String> = [
+    /// Tratamientos que no forman parte del nombre («don», «doctora», «señor»…), ya plegados.
+    static let honorifics: Set<String> = [
         "don", "dona", "el", "la", "los", "las", "senor", "senora", "senorita", "sr", "sra", "srta",
         "padre", "madre", "hermano", "hermana", "doctor", "doctora", "dr", "dra", "profesor", "profesora",
         "capitan", "sargento", "inspector", "inspectora", "lord", "lady", "sir", "fray", "sor", "tio", "tia",

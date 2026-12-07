@@ -8,7 +8,11 @@ import SwiftData
 final class PlayController {
     let adventure: Adventure
     let session: PlaySession
-    private(set) var guide: AdventureGuide?
+    private(set) var guide: AdventureGuide? {
+        didSet { clueWeb = guide.map(ClueWeb.init) }
+    }
+    /// Qué pistas llevan a cada escena, para avisar si la investigación se queda sin camino.
+    private(set) var clueWeb: ClueWeb?
     /// Buscador sobre el guion para que el tutor cite los pasajes relevantes.
     private(set) var index: ScriptIndex
 
@@ -53,6 +57,7 @@ final class PlayController {
         self.session = session
         self.adventure = adventure
         self.guide = guide
+        self.clueWeb = guide.map(ClueWeb.init)
         self.index = ScriptIndex.cached(for: adventure.script)
         self.currentSceneID = session.currentSceneID ?? guide?.scenes.first?.id
         self.visitedSceneIDs = session.visitedSceneIDs
@@ -158,7 +163,10 @@ final class PlayController {
             timeInScene: now - sceneEnteredAt, sessionElapsed: now, sessionHours: adventure.sessionHours,
             players: players, sanityAtSceneStart: sanityAtSceneStart,
             minutesSinceLastNote: lastNote.map { (now - $0) / 60 } ?? (now > 20 * 60 ? now / 60 : nil),
-            leftBehind: leftBehind
+            leftBehind: leftBehind,
+            stranded: guide.flatMap { guide in
+                clueWeb?.stranded(after: currentSceneID, in: guide, visited: Set(visitedSceneIDs), found: foundClueIDs)
+            }
         )
         return Coach.hints(state).filter { !dismissedHints.contains($0.id) }
     }
@@ -238,6 +246,12 @@ final class PlayController {
     }
 
     func nextTurn() { combat.next() }
+    func addCondition(_ name: String, turns: Int?, to id: UUID) {
+        let trimmed = name.trimmed
+        guard !trimmed.isEmpty else { return }
+        combat.addCondition(CombatCondition(name: trimmed, turns: turns), to: id)
+    }
+    func removeCondition(_ conditionID: UUID, from id: UUID) { combat.removeCondition(conditionID, from: id) }
     func previousTurn() { combat.previous() }
     func setInitiative(_ value: Int, for id: UUID) { combat.setInitiative(value, for: id) }
     func removeFromCombat(_ id: UUID) { combat.remove(id) }

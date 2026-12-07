@@ -33,7 +33,7 @@ struct AtrilApp: App {
                     if scenePhase == .active { AppleAI.refreshStatus() }
                 }
         }
-        .modelContainer(for: [Adventure.self, PlaySession.self, Portrait.self])
+        .modelContainer(for: [Adventure.self, PlaySession.self, Portrait.self, Sketch.self])
         #if os(macOS)
         .defaultSize(width: 1280, height: 820)
         #endif

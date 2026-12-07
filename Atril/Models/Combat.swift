@@ -8,10 +8,36 @@ struct Combatant: Codable, Hashable, Identifiable {
     var hpMax: Int?
     /// Personaje de la mesa al que corresponde (sus PV se sincronizan con la lista de personajes).
     var playerID: UUID?
-    var conditions: [String] = []
+    var conditions: [CombatCondition] = []
 
     var isDown: Bool { (hp ?? 1) <= 0 }
     var isPlayer: Bool { playerID != nil }
+}
+
+/// Un estado que afecta a quien combate («Aturdido», «Herida grave»), con los turnos que le quedan.
+struct CombatCondition: Codable, Hashable, Identifiable {
+    var id = UUID()
+    var name: String
+    /// Turnos suyos que le quedan: se descuenta al empezar cada uno y al llegar a cero se quita.
+    /// `nil`: hasta que se quite a mano.
+    var turns: Int?
+
+    init(name: String, turns: Int? = nil) {
+        self.name = name
+        self.turns = turns
+    }
+
+    init(from decoder: Decoder) throws {
+        // Las primeras versiones guardaban los estados como texto.
+        if let name = try? decoder.singleValueContainer().decode(String.self) {
+            self.name = name
+            return
+        }
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decodeIfPresent(UUID.self, forKey: .id) ?? UUID()
+        name = try container.decode(String.self, forKey: .name)
+        turns = try container.decodeIfPresent(Int.self, forKey: .turns)
+    }
 }
 
 /// Combate por turnos. Los participantes se guardan ya ordenados por iniciativa.
@@ -19,6 +45,10 @@ struct Combat: Codable, Hashable {
     var combatants: [Combatant] = []
     var round = 1
     var turn = 0
+    /// Estados que se acabaron al empezar el turno actual, para avisar al máster. No se guarda.
+    var expired: [String] = []
+
+    private enum CodingKeys: String, CodingKey { case combatants, round, turn }
 
     var isActive: Bool { !combatants.isEmpty }
     var current: Combatant? { combatants.indices.contains(turn) ? combatants[turn] : nil }
@@ -54,7 +84,8 @@ struct Combat: Codable, Hashable {
         if turn >= combatants.count { turn = 0 }
     }
 
-    /// Pasa al siguiente que siga en pie; al dar la vuelta empieza un asalto nuevo.
+    /// Pasa al siguiente que siga en pie; al dar la vuelta empieza un asalto nuevo. Al empezar su
+    /// turno, a sus estados les queda un turno menos.
     mutating func next() {
         guard !combatants.isEmpty, combatants.contains(where: { !$0.isDown }) else { return }
         repeat {
@@ -64,9 +95,23 @@ struct Combat: Codable, Hashable {
                 round += 1
             }
         } while combatants[turn].isDown
+        expired = []
+        var kept: [CombatCondition] = []
+        for var condition in combatants[turn].conditions {
+            if let turns = condition.turns {
+                guard turns > 1 else {
+                    expired.append(condition.name)
+                    continue
+                }
+                condition.turns = turns - 1
+            }
+            kept.append(condition)
+        }
+        combatants[turn].conditions = kept
     }
 
     mutating func previous() {
+        expired = []
         guard !combatants.isEmpty, combatants.contains(where: { !$0.isDown }) else { return }
         repeat {
             turn -= 1
@@ -75,6 +120,18 @@ struct Combat: Codable, Hashable {
                 round = max(1, round - 1)
             }
         } while combatants[turn].isDown
+    }
+
+    mutating func addCondition(_ condition: CombatCondition, to id: UUID) {
+        guard let index = combatants.firstIndex(where: { $0.id == id }) else { return }
+        // El mismo estado otra vez solo renueva su duración.
+        combatants[index].conditions.removeAll { $0.name == condition.name }
+        combatants[index].conditions.append(condition)
+    }
+
+    mutating func removeCondition(_ conditionID: UUID, from id: UUID) {
+        guard let index = combatants.firstIndex(where: { $0.id == id }) else { return }
+        combatants[index].conditions.removeAll { $0.id == conditionID }
     }
 
     mutating func changeHP(_ id: UUID, by amount: Int) {
@@ -138,4 +195,67 @@ struct StatBlock: Hashable {
             return roll(20) + bonus
         }
     }
+}
+
+/// Estados habituales de cada juego, con lo que suponen en una frase para tenerlo delante en el
+/// turno de quien los sufre.
+enum ConditionCatalog {
+    struct Entry: Identifiable, Hashable {
+        let name: String
+        let rule: String
+        var id: String { name }
+    }
+
+    /// Duraciones que se ofrecen, en turnos de quien lo sufre (`nil`: hasta que se quite).
+    static let durations: [(label: String, turns: Int?)] = [
+        ("Hasta su próximo turno", 1), ("2 turnos", 2), ("3 turnos", 3), ("1 minuto (10 turnos)", 10), ("Hasta que se quite", nil),
+    ]
+
+    static func entries(for system: GameSystem) -> [Entry] {
+        switch system {
+        case .dnd: dnd
+        case .cthulhu: cthulhu
+        case .other: other
+        }
+    }
+
+    static func rule(for name: String, system: GameSystem) -> String? {
+        entries(for: system).first { Prose.fold($0.name) == Prose.fold(name) }?.rule
+    }
+
+    private static let dnd: [Entry] = [
+        Entry(name: "Agarrado", rule: "Su velocidad es 0. Se suelta si quien lo agarra queda incapacitado o se aleja."),
+        Entry(name: "Apresado", rule: "Velocidad 0; desventaja en sus ataques y en salvaciones de Destreza; los ataques contra él tienen ventaja."),
+        Entry(name: "Asustado", rule: "Desventaja en pruebas y ataques mientras vea la fuente de su miedo, y no puede acercarse a ella."),
+        Entry(name: "Aturdido", rule: "Incapacitado y sin moverse; falla las salvaciones de Fuerza y Destreza; los ataques contra él tienen ventaja."),
+        Entry(name: "Cegado", rule: "Falla lo que requiera ver; desventaja en sus ataques; los ataques contra él tienen ventaja."),
+        Entry(name: "Concentrado", rule: "Si recibe daño, salvación de Constitución (CD 10 o la mitad del daño, lo que sea mayor) o pierde el conjuro."),
+        Entry(name: "Derribado", rule: "Solo se arrastra; desventaja en sus ataques; cuerpo a cuerpo contra él con ventaja, a distancia con desventaja."),
+        Entry(name: "Ensordecido", rule: "Falla lo que requiera oír."),
+        Entry(name: "Envenenado", rule: "Desventaja en tiradas de ataque y en pruebas de característica."),
+        Entry(name: "Hechizado", rule: "No puede atacar a quien lo hechizó, que tiene ventaja al tratar con él."),
+        Entry(name: "Incapacitado", rule: "No puede hacer acciones ni reacciones."),
+        Entry(name: "Inconsciente", rule: "Incapacitado y derribado; falla salvaciones de Fuerza y Destreza; los golpes a 1,5 m contra él son críticos."),
+        Entry(name: "Invisible", rule: "Ventaja en sus ataques; desventaja en los ataques contra él."),
+        Entry(name: "Paralizado", rule: "Incapacitado, no se mueve ni habla; falla salvaciones de Fuerza y Destreza; los golpes a 1,5 m son críticos."),
+        Entry(name: "Petrificado", rule: "Convertido en piedra: incapacitado y con resistencia a todo el daño."),
+    ]
+
+    private static let cthulhu: [Entry] = [
+        Entry(name: "Herida grave", rule: "Tirada de CON o cae inconsciente. Si llega a 0 PV con una herida grave, está moribundo."),
+        Entry(name: "Moribundo", rule: "Tirada de CON al final de cada asalto o muere; Primeros auxilios lo estabiliza durante un rato."),
+        Entry(name: "Inconsciente", rule: "No actúa hasta recuperarse o recibir Primeros auxilios o Medicina."),
+        Entry(name: "Locura temporal", rule: "Ataque de locura: durante 1D10 asaltos el guardián decide lo que hace."),
+        Entry(name: "Aturdido", rule: "Pierde su siguiente acción."),
+        Entry(name: "Agarrado", rule: "Para soltarse necesita ganar una tirada enfrentada de FUE o DES."),
+        Entry(name: "A cubierto", rule: "Los disparos contra él sufren un dado de penalización."),
+    ]
+
+    private static let other: [Entry] = [
+        Entry(name: "Aturdido", rule: "Pierde su siguiente acción."),
+        Entry(name: "Derribado", rule: "Está en el suelo: levantarse le cuesta moverse."),
+        Entry(name: "Envenenado", rule: "Sufre una penalización en lo que intente."),
+        Entry(name: "Asustado", rule: "No se acerca a lo que le asusta."),
+        Entry(name: "Inconsciente", rule: "No actúa hasta que lo despierten o lo curen."),
+    ]
 }

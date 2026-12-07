@@ -292,7 +292,7 @@ struct Benchmarks {
     }
 
     @Test @MainActor func archiveRoundTrip() throws {
-        let container = try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self,
+        let container = try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self, Sketch.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let adventure = Adventure(title: "Campaña", system: .cthulhu, script: Self.campaign(copies: 40))
         container.mainContext.insert(adventure)

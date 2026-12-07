@@ -93,7 +93,7 @@ struct GuideEditingTests {
 @MainActor
 struct EditProtectionTests {
     private func adventure() throws -> (Adventure, ModelContainer) {
-        let container = try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self,
+        let container = try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self, Sketch.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         return (SampleAdventure.make(in: container.mainContext, withSession: false), container)
     }
@@ -156,7 +156,7 @@ struct AppleBusyTests {
 @MainActor
 struct EnemyNumberingTests {
     @Test func addingTheSameEnemyAgainNumbersIt() throws {
-        let container = try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self,
+        let container = try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self, Sketch.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let adventure = SampleAdventure.make(in: container.mainContext, withSession: true)
         let controller = PlayController(session: adventure.sessions[0])

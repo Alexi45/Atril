@@ -8,6 +8,9 @@ struct CombatView: View {
     @State private var enemyHP = 10
     @State private var enemyInitiative = 0
     @State private var editingInitiative: Combatant?
+    /// Para quién se escribe un estado que no está en la lista.
+    @State private var customConditionFor: Combatant?
+    @State private var customCondition = ""
 
     private var combat: Combat { controller.combat }
     private var accent: Color { controller.system.accent }
@@ -43,33 +46,67 @@ struct CombatView: View {
             InitiativeEditor(combatant: combatant) { value in controller.setInitiative(value, for: combatant.id) }
                 .presentationDetents([.height(220)])
         }
+        .alert("Otro estado", isPresented: Binding(get: { customConditionFor != nil }, set: { if !$0 { customConditionFor = nil } })) {
+            TextField("Nombre del estado", text: $customCondition)
+            Button("Añadir") {
+                if let combatant = customConditionFor { controller.addCondition(customCondition, turns: nil, to: combatant.id) }
+                customCondition = ""
+            }
+            Button("Cancelar", role: .cancel) { customCondition = "" }
+        } message: {
+            Text("Dura hasta que lo quites.")
+        }
     }
 
     // MARK: Turno
 
     private var turnHeader: some View {
-        HStack(spacing: 12) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text("ASALTO \(combat.round)")
-                    .font(.caption.weight(.bold))
-                    .tracking(0.6)
-                    .foregroundStyle(accent)
-                Text(combat.current.map { "Turno de \($0.name)" } ?? "—")
-                    .font(.title2.weight(.bold))
-                    .lineLimit(2)
+        VStack(alignment: .leading, spacing: 10) {
+            HStack(spacing: 12) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("ASALTO \(combat.round)")
+                        .font(.caption.weight(.bold))
+                        .tracking(0.6)
+                        .foregroundStyle(accent)
+                    Text(combat.current.map { "Turno de \($0.name)" } ?? "—")
+                        .font(.title2.weight(.bold))
+                        .lineLimit(2)
+                        .minimumScaleFactor(0.75)
+                }
+                Spacer()
+                Button { withAnimation(.snappy) { controller.previousTurn() } } label: {
+                    Image(systemName: "backward.fill").frame(width: 24, height: 24)
+                }
+                .buttonStyle(.bordered)
+                .accessibilityLabel("Turno anterior")
+                Button { withAnimation(.snappy) { controller.nextTurn() } } label: {
+                    Label("Siguiente", systemImage: "forward.fill").frame(minHeight: 24)
+                }
+                .buttonStyle(.borderedProminent)
             }
-            Spacer()
-            Button { withAnimation(.snappy) { controller.previousTurn() } } label: {
-                Image(systemName: "backward.fill").frame(width: 24, height: 24)
+            // Lo que pesa sobre quien actúa ahora, con su regla: justo cuando hace falta.
+            if let current = combat.current {
+                ForEach(current.conditions) { condition in
+                    VStack(alignment: .leading, spacing: 2) {
+                        Text(conditionLabel(condition)).font(.callout.weight(.semibold)).foregroundStyle(.orange)
+                        if let rule = ConditionCatalog.rule(for: condition.name, system: controller.system) {
+                            Text(rule).font(.caption).foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
+                        }
+                    }
+                }
             }
-            .buttonStyle(.bordered)
-            .accessibilityLabel("Turno anterior")
-            Button { withAnimation(.snappy) { controller.nextTurn() } } label: {
-                Label("Siguiente", systemImage: "forward.fill").frame(minHeight: 24)
+            if !combat.expired.isEmpty {
+                Label("Se acaba: \(combat.expired.joined(separator: ", "))", systemImage: "checkmark.circle")
+                    .font(.caption.weight(.medium))
+                    .foregroundStyle(.green)
             }
-            .buttonStyle(.borderedProminent)
         }
         .card(padding: 14)
+    }
+
+    private func conditionLabel(_ condition: CombatCondition) -> String {
+        guard let turns = condition.turns else { return condition.name }
+        return "\(condition.name) · \(turns == 1 ? "hasta su próximo turno" : "\(turns) turnos")"
     }
 
     private var order: some View {
@@ -90,12 +127,22 @@ struct CombatView: View {
                     Image(systemName: down ? "xmark.octagon.fill" : (combatant.isPlayer ? "person.fill" : "flame.fill"))
                         .foregroundStyle(down ? Color.red : (combatant.isPlayer ? accent : .orange))
                         .frame(width: 18)
-                    Text(combatant.name)
-                        .font(.callout.weight(isCurrent ? .bold : .regular))
-                        .strikethrough(down, color: .secondary)
-                        .foregroundStyle(down ? .secondary : .primary)
-                        .lineLimit(1)
+                    VStack(alignment: .leading, spacing: 4) {
+                        Text(combatant.name)
+                            .font(.callout.weight(isCurrent ? .bold : .regular))
+                            .strikethrough(down, color: .secondary)
+                            .foregroundStyle(down ? .secondary : .primary)
+                            .lineLimit(2)
+                        if !combatant.conditions.isEmpty {
+                            FlowLayout(spacing: 4) {
+                                ForEach(combatant.conditions) { condition in
+                                    conditionChip(condition, of: combatant)
+                                }
+                            }
+                        }
+                    }
                     Spacer(minLength: 4)
+                    conditionMenu(for: combatant)
                     if let hp = controller.hp(of: combatant) {
                         HStack(spacing: 4) {
                             Button { controller.changeHP(of: combatant, by: -1) } label: { Image(systemName: "minus") }
@@ -118,6 +165,54 @@ struct CombatView: View {
                 }
             }
         }
+    }
+
+    // MARK: Estados
+
+    private func conditionChip(_ condition: CombatCondition, of combatant: Combatant) -> some View {
+        Menu {
+            if let rule = ConditionCatalog.rule(for: condition.name, system: controller.system) {
+                Text(rule)
+            }
+            Button("Quitar «\(condition.name)»", systemImage: "xmark", role: .destructive) {
+                withAnimation(.snappy) { controller.removeCondition(condition.id, from: combatant.id) }
+            }
+        } label: {
+            Text(condition.turns.map { "\(condition.name) · \($0)" } ?? condition.name)
+                .font(.caption2.weight(.semibold))
+                .padding(.horizontal, 6)
+                .padding(.vertical, 2)
+                .foregroundStyle(.orange)
+                .background(Color.orange.opacity(0.14), in: Capsule())
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+    }
+
+    private func conditionMenu(for combatant: Combatant) -> some View {
+        Menu {
+            ForEach(ConditionCatalog.entries(for: controller.system)) { entry in
+                Menu(entry.name) {
+                    ForEach(ConditionCatalog.durations, id: \.label) { duration in
+                        Button(duration.label) {
+                            withAnimation(.snappy) { controller.addCondition(entry.name, turns: duration.turns, to: combatant.id) }
+                        }
+                    }
+                }
+            }
+            Divider()
+            Button("Otro…", systemImage: "pencil") { customConditionFor = combatant }
+        } label: {
+            Image(systemName: "bandage")
+                .foregroundStyle(.secondary)
+                .frame(width: 26, height: 26)
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help("Añadir un estado")
+        .accessibilityLabel("Añadir un estado a \(combatant.name)")
     }
 
     // MARK: Añadir

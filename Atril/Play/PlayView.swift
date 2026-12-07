@@ -15,6 +15,7 @@ struct PlayView: View {
     @State private var showMap = false
     @State private var showSearch = false
     @State private var showAmbience = false
+    @State private var showSketch = false
     @AppStorage(AmbiencePlayer.followKey) private var ambienceFollowsScene = false
     @State private var debugHandout: Handout?
     @Environment(\.horizontalSizeClass) private var sizeClass
@@ -34,7 +35,7 @@ struct PlayView: View {
                         .frame(width: 260)
                     Divider()
                 }
-                SceneColumn(controller: controller) { showCombat = true }
+                SceneColumn(controller: controller, onOpenCombat: { showCombat = true }, onOpenSketch: { showSketch = true })
             }
             .background(Color.canvas)
             .inspector(isPresented: $showTutor) {
@@ -73,6 +74,11 @@ struct PlayView: View {
                     #endif
                 }
             }
+            #if os(iOS)
+            .fullScreenCover(isPresented: $showSketch) { sketchPad }
+            #else
+            .sheet(isPresented: $showSketch) { sketchPad }
+            #endif
             .sheet(isPresented: $showEnd) {
                 SessionEndSheet(controller: controller) {
                     controller.pauseClock()
@@ -119,6 +125,12 @@ struct PlayView: View {
                     if !controller.combat.isActive {
                         controller.addPartyToCombat()
                         controller.addEnemies(name: "Profundo", count: 3, stats: StatBlock(hp: 13, dexterity: 50))
+                        if let current = controller.combat.current {
+                            controller.addCondition("Herida grave", turns: nil, to: current.id)
+                        }
+                        if let enemy = controller.combat.combatants.last {
+                            controller.addCondition("Aturdido", turns: 1, to: enemy.id)
+                        }
                     }
                     showCombat = panel == "combat"
                 }
@@ -131,6 +143,14 @@ struct PlayView: View {
                 showMap = panel == "map"
                 showAmbience = panel == "ambience"
                 if panel == "tables" { showDice = true }
+                // `-seedSketch` dibuja un croquis de ejemplo en la escena actual.
+                if UserDefaults.standard.bool(forKey: "seedSketch"), let scene = controller.currentScene {
+                    controller.adventure.setSketch(SketchArt.example().dataRepresentation(), for: scene.id, sceneTitle: scene.title)
+                }
+                showSketch = panel == "sketch"
+                if panel == "sketchhandout", let image = SketchArt.png(SketchArt.example()) {
+                    debugHandout = Handout(title: controller.currentScene?.title ?? "", body: "", style: .sketch, imageData: image)
+                }
                 showSearch = panel == "search"
                 if let question { controller.send(question) }
             }
@@ -148,6 +168,13 @@ struct PlayView: View {
             AmbiencePlayer.shared.set([suggestion])
         }
         .handoutPresenter($debugHandout)
+    }
+
+    /// El croquis de la escena actual (o uno general si la partida no tiene guía).
+    private var sketchPad: some View {
+        SketchPad(adventure: controller.adventure,
+                  sceneID: controller.currentScene?.id ?? "",
+                  sceneTitle: controller.currentScene?.title ?? controller.adventure.title)
     }
 
     @ToolbarContentBuilder
@@ -193,6 +220,9 @@ struct PlayView: View {
                 Button("Mapa", systemImage: "point.3.connected.trianglepath.dotted") { showMap = true }
                     .keyboardShortcut("m", modifiers: .command)
             }
+
+            Button("Croquis", systemImage: "pencil.and.scribble") { showSketch = true }
+                .keyboardShortcut("e", modifiers: .command)
 
             if sizeClass == .compact {
                 Button("Referencia", systemImage: "list.bullet.rectangle") { showReference = true }
@@ -261,6 +291,7 @@ private struct ClockButton: View {
 private struct SceneColumn: View {
     let controller: PlayController
     var onOpenCombat: () -> Void = {}
+    var onOpenSketch: () -> Void = {}
     @State private var note = ""
     @FocusState private var noteFocused: Bool
 
@@ -280,6 +311,9 @@ private struct SceneColumn: View {
                     HintsBanner(controller: controller)
                     if let guide = controller.guide, let scene = controller.currentScene {
                         sceneHeader(scene, guide: guide)
+                        if let data = controller.adventure.sketch(for: scene.id), let thumbnail = SketchArt.thumbnail(data) {
+                            SketchCard(image: thumbnail, onOpen: onOpenSketch)
+                        }
                         SceneContent(scene: scene, guide: guide, system: controller.system, controller: controller)
                     } else {
                         noGuide
@@ -392,6 +426,39 @@ private struct SceneColumn: View {
     }
 }
 
+// MARK: - Croquis
+
+/// El croquis de la escena, en pequeño: un toque y se abre para seguir dibujando o enseñarlo.
+private struct SketchCard: View {
+    let image: CGImage
+    let onOpen: () -> Void
+
+    var body: some View {
+        Button(action: onOpen) {
+            HStack(spacing: 14) {
+                Image(decorative: image, scale: 1)
+                    .resizable()
+                    .scaledToFit()
+                    .frame(width: 120, height: 80)
+                    .background(Color.white)
+                    .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+                    .overlay(RoundedRectangle(cornerRadius: 8, style: .continuous).strokeBorder(Color.hairline))
+                VStack(alignment: .leading, spacing: 3) {
+                    SectionLabel(title: "Tu croquis", symbol: "pencil.and.scribble")
+                    Text("Ábrelo para seguir dibujando o enseñárselo a los jugadores.")
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+                Spacer(minLength: 0)
+            }
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .card(padding: 12)
+    }
+}
+
 // MARK: - Combate en curso
 
 /// Recordatorio del combate en la columna central: de quién es el turno y pasar al siguiente.
@@ -412,6 +479,12 @@ private struct CombatStrip: View {
                         Text(controller.combat.current.map { "Turno de \($0.name)" } ?? "")
                             .font(.callout.weight(.semibold))
                             .lineLimit(1)
+                        if let current = controller.combat.current, !current.conditions.isEmpty {
+                            Text(current.conditions.map(\.name).joined(separator: " · "))
+                                .font(.caption.weight(.medium))
+                                .foregroundStyle(.orange)
+                                .lineLimit(1)
+                        }
                     }
                     Spacer(minLength: 0)
                 }

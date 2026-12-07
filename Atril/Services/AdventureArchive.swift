@@ -26,6 +26,14 @@ struct AdventureArchive: Codable {
     var sessionHours: Double
     var sessions: [Session]
     var portraits: [String: Data]
+    /// Croquis de las escenas (no estaban en los archivos de las primeras versiones).
+    var sketches: [ArchivedSketch]?
+
+    struct ArchivedSketch: Codable {
+        var sceneID: String
+        var sceneTitle: String
+        var drawing: Data
+    }
 
     struct Session: Codable {
         var number: Int
@@ -76,6 +84,7 @@ struct AdventureArchive: Codable {
             )
         }
         portraits = Dictionary(adventure.portraits.map { ($0.npcName, $0.imageData) }, uniquingKeysWith: { first, _ in first })
+        sketches = adventure.sketches.map { ArchivedSketch(sceneID: $0.sceneID, sceneTitle: $0.sceneTitle, drawing: $0.drawingData) }
     }
 
     func encoded() throws -> Data {
@@ -129,6 +138,9 @@ struct AdventureArchive: Codable {
         }
         for (name, data) in portraits {
             adventure.setPortrait(data, for: name)
+        }
+        for sketch in sketches ?? [] {
+            adventure.setSketch(sketch.drawing, for: sketch.sceneID, sceneTitle: sketch.sceneTitle)
         }
         return adventure
     }

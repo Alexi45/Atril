@@ -12,6 +12,23 @@ enum AIProbe {
         #if canImport(FoundationModels)
         guard #available(iOS 26.0, macOS 26.0, *) else { return }
         let requested = ProcessInfo.processInfo.environment["PROBE_TIERS"]?.split(separator: ",").compactMap { AppleAI.Tier(rawValue: String($0)) }
+        // `PROBE_CLUES=1`: pide ideas de pistas para las escenas débiles del ejemplo.
+        if ProcessInfo.processInfo.environment["PROBE_CLUES"] != nil, let tier = (requested ?? status.tiers).first {
+            let guide = SampleAdventure.guide
+            for report in ClueWeb(guide).weak {
+                let start = Date()
+                do {
+                    let ideas = try await AppleAnalyzer.clueIdeas(for: report.scene, in: guide, system: .cthulhu, tier: tier)
+                    print("== Ideas para «\(report.scene.title)» en \(Int(Date().timeIntervalSince(start))) s")
+                    for idea in ideas {
+                        print("   + \(idea.title) | \(idea.detail) | en \(guide.scene(idea.sceneID)?.title ?? idea.sceneID)")
+                    }
+                } catch {
+                    print("== Ideas para «\(report.scene.title)»: ERROR \(error)")
+                }
+            }
+            return
+        }
         // `PROBE_PARALLEL=1`: mide si preparar varias escenas a la vez acaba antes.
         if ProcessInfo.processInfo.environment["PROBE_PARALLEL"] != nil, let tier = (requested ?? status.tiers).first {
             await parallelExperiment(tier: tier)

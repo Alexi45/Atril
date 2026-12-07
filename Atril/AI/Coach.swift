@@ -74,6 +74,8 @@ enum Coach {
         var minutesSinceLastNote: Double?
         /// Pistas clave de la escena anterior que se quedaron sin descubrir.
         var leftBehind: [AdventureGuide.Clue]
+        /// La siguiente escena, si ya no les lleva a ella ninguna pista.
+        var stranded: ClueWeb.Stranded? = nil
     }
 
     static func hints(_ state: State) -> [CoachHint] {
@@ -85,6 +87,15 @@ enum Coach {
             hints.append(CoachHint(
                 id: "left-\(state.sceneID ?? "")", symbol: "star.slash", title: "Se dejaron una pista clave",
                 message: "No descubrieron \(titles). Haz que aparezca aquí: en un objeto, en boca de un PNJ o como recuerdo de un personaje.",
+                tone: .warning
+            ))
+        }
+
+        if let stranded = state.stranded {
+            let titles = stranded.missed.map { "«\($0.title)»" }.joined(separator: ", ")
+            hints.append(CoachHint(
+                id: "stranded-\(stranded.scene.id)", symbol: "signpost.right.and.left", title: "Nada les lleva ya a «\(stranded.scene.title)»",
+                message: "Las pistas que llevaban allí (\(titles)) estaban en escenas que ya han pasado. Recupera una: que un PNJ se la cuente o que aparezca aquí de otra forma.",
                 tone: .warning
             ))
         }

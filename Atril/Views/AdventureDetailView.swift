@@ -389,6 +389,9 @@ struct AdventureDetailView: View {
                 textCard("Cómo empezar", guide.hook, symbol: "flag")
                 textCard("Tono", guide.tone, symbol: "theatermasks")
             }
+            if guide.scenes.count > 1 {
+                InvestigationSummary(guide: guide) { withAnimation(.snappy) { tab = .clues } }
+            }
             if !guide.prep.isEmpty {
                 VStack(alignment: .leading, spacing: 10) {
                     SectionLabel(title: "Antes de jugar", symbol: "checklist")
@@ -515,6 +518,7 @@ struct AdventureDetailView: View {
 
     private func clues(_ guide: AdventureGuide) -> some View {
         VStack(alignment: .leading, spacing: 14) {
+            if guide.scenes.count > 1 { InvestigationView(adventure: adventure, guide: guide) }
             ForEach(guide.scenes) { scene in
                 let sceneClues = guide.clues.filter { $0.sceneID == scene.id }
                 if !sceneClues.isEmpty {

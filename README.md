@@ -18,6 +18,10 @@ Tutor de máster para iPad y Mac. Le das el guion de una aventura de **La llamad
 14. **Tablas de mesa**: ataque de locura, fobia, manía, detalle inquietante, rumor, botín, encuentro, complicación, giro de la trama, nombres… con una pulsación y sin conexión, para anotar o narrar el resultado.
 15. **Todo se puede corregir**: escenas, pistas y PNJ se editan a mano. Si editas la guía mientras la IA la prepara, al terminar te pregunta con cuál te quedas en vez de pisar tus cambios.
 
+16. **Solidez de la investigación** (regla de las tres pistas): Atril mira qué pistas y conexiones llevan a cada escena y avisa de las que tienen un camino o ninguno y de las pistas clave que solo están en un sitio. Propone refuerzos que se añaden con un toque (un PNJ que habla de la escena, algo escrito que la señala, alguien que va a buscarlos) y, con la IA de Apple, ideas de pistas coherentes con la aventura. En mesa, si ya nada lleva a la siguiente escena, el tutor lo dice.
+17. **Croquis**: un bloc por escena para dibujar el sitio que van explorando, con el Apple Pencil o el dedo y las herramientas de PencilKit (regla incluida) en el iPad y con el ratón en el Mac. Se guarda en la aventura, sigue a su escena aunque se rehaga la guía, viaja en el `.atril` y se enseña a los jugadores como una hoja de papel.
+18. **Estados en combate**: aturdido, derribado, herida grave, locura temporal… con su regla en una frase y su duración; se descuentan al empezar el turno de quien los sufre y avisan al acabarse.
+
 En mesa la pantalla no se apaga, y cada respuesta del tutor lleva «Comprobar en el guion» con los pasajes en los que se ha basado.
 
 **Sin cuentas ni pagos**: la IA va integrada. Incluye una aventura corta original de ejemplo, *La luz de Punta Negra*.
@@ -88,9 +92,9 @@ Medido en Release en un Mac con una campaña de prueba de 44.000 palabras y 48 e
 
 ## Depuración y capturas (DEBUG)
 
-- `-seedDemo` crea la aventura de ejemplo con una sesión a medias; `-openPlay` abre la mesa; `-openPanel dice|tables|party|combat|combatstrip|map|end|handout|document|ambience|search` (en la mesa) o `prep` (en la guía); `-openTab plan|map|scenes|npcs…`; `-ask "pregunta"`.
+- `-seedDemo` crea la aventura de ejemplo con una sesión a medias; `-openPlay` abre la mesa; `-openPanel dice|tables|party|combat|combatstrip|map|end|handout|document|ambience|search|sketch|sketchhandout` (en la mesa) o `prep` (en la guía); `-openTab plan|map|scenes|npcs|clues…`; `-ask "pregunta"`; `-seedSketch` dibuja un croquis de ejemplo en la escena actual.
 - `-seedImport` importa el guion de ejemplo como un archivo nuevo (guía básica + IA); `-openImport` abre la pantalla de importar.
-- `-probeAI` analiza el ejemplo con cada modelo de Apple disponible, pregunta al tutor e imprime tiempos y resultados (`PROBE_TIERS=onDevice` para elegir; `PROBE_PDF=ruta` para probar un PDF dentro del contenedor de la app, `PROBE_QUESTION` para cambiar la pregunta y `PROBE_PARALLEL=1` para medir si preparar varias escenas a la vez acaba antes).
+- `-probeAI` analiza el ejemplo con cada modelo de Apple disponible, pregunta al tutor e imprime tiempos y resultados (`PROBE_TIERS=onDevice` para elegir; `PROBE_PDF=ruta` para probar un PDF dentro del contenedor de la app, `PROBE_QUESTION` para cambiar la pregunta y `PROBE_PARALLEL=1` para medir si preparar varias escenas a la vez acaba antes y `PROBE_CLUES=1` para pedir ideas de pistas para las escenas débiles).
 - `-searchQuery "texto"` (con `-openPanel search`) entra ya buscando.
 - Medidas: `TEST_RUNNER_ATRIL_BENCH=1 xcodebuild test -configuration Release ENABLE_TESTABILITY=YES ENABLE_HARDENED_RUNTIME=NO -only-testing:AtrilTests/Benchmarks …`. Instantánea de resultados para comparar versiones: `TEST_RUNNER_ATRIL_SNAPSHOT=nombre.json` (con `TEST_RUNNER_SWIFT_DETERMINISTIC_HASHING=1`).
 - `-hasAPIKey YES` simula tener clave de Claude.

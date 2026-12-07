@@ -304,6 +304,8 @@ enum HeuristicAnalyzer {
             result.append(DraftClue(
                 title: clueTitle(detail),
                 detail: detail.truncated(words: 40),
+                // «(lleva a hablar con Xuacu en la taberna)»: a dónde lleva, si el guion lo dice.
+                leadsTo: ClueWeb.Matcher.explicitLead(in: detail).map { $0.truncated(words: 14) } ?? "",
                 isCore: folded.containsBytes("clave") || folded.containsBytes("imprescindible") || folded.containsBytes("esencial")
             ))
         }

@@ -10,7 +10,7 @@ import UniformTypeIdentifiers
 @MainActor
 struct ArchiveTests {
     private func container() throws -> ModelContainer {
-        try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self,
+        try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self, Sketch.self,
                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
     }
 

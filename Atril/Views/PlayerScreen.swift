@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Lo que se enseña a los jugadores: un texto narrado o un documento del juego.
 struct Handout: Codable, Hashable, Identifiable {
-    enum Style: String, Codable { case narration, document, portrait }
+    enum Style: String, Codable { case narration, document, portrait, sketch }
 
     var id = UUID()
     var title: String
@@ -49,7 +49,7 @@ struct PlayerScreenView: View {
         switch handout.style {
         case .narration, .portrait:
             RadialGradient(colors: [Color(red: 0.10, green: 0.12, blue: 0.13), .black], center: .center, startRadius: 40, endRadius: 900)
-        case .document:
+        case .document, .sketch:
             LinearGradient(colors: [Color(red: 0.16, green: 0.12, blue: 0.09), Color(red: 0.07, green: 0.05, blue: 0.04)],
                            startPoint: .top, endPoint: .bottom)
         }
@@ -87,6 +87,20 @@ struct PlayerScreenView: View {
                 Text(handout.title)
                     .font(.system(size: 34, weight: .semibold, design: .serif))
                     .foregroundStyle(Color(red: 0.95, green: 0.92, blue: 0.86))
+            }
+        case .sketch:
+            // El croquis del máster, sobre su hoja de papel.
+            if let data = handout.imageData, let image = Image(portraitData: data) {
+                image
+                    .resizable()
+                    .scaledToFit()
+                    .frame(maxWidth: 900, maxHeight: 640)
+                    .padding(24)
+                    .background(Color.white, in: RoundedRectangle(cornerRadius: 6))
+                    // Una sola hoja: la sombra es la del papel, no la de cada capa.
+                    .compositingGroup()
+                    .shadow(color: .black.opacity(0.5), radius: 30, y: 12)
+                    .rotationEffect(.degrees(-0.4))
             }
         case .document:
             VStack(alignment: .leading, spacing: 18) {

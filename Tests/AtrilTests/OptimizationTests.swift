@@ -130,7 +130,7 @@ struct CacheTests {
 
 struct BackgroundWorkTests {
     @Test @MainActor func basicGuideArrivesWithoutBlocking() async throws {
-        let container = try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self,
+        let container = try ModelContainer(for: Adventure.self, PlaySession.self, Portrait.self, Sketch.self,
                                            configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         let adventure = Adventure(title: "Punta Negra", system: .cthulhu, script: SampleAdventure.script)
         container.mainContext.insert(adventure)
